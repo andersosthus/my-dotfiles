@@ -21,8 +21,8 @@ hl.monitor({
 
 hl.monitor({
 	output = "desc:Samsung Electric Company LC49G95T H4ZNC06918",
-	mode = "3840x1080@60",
-	position = "-3840x0",
+	mode = "3840x1080@120",
+	position = "1920x0",
 	scale = 1,
 })
 
