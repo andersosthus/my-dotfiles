@@ -45,9 +45,6 @@ local priority = {
 	"desc:Samsung Electric Company LC49G95T H4ZNC06918",
 }
 
-local assigned = {}
-local next_base = 1
-
 local function monitor_key(mon)
 	local desc = "desc:" .. mon.description
 	for _, key in ipairs(priority) do
@@ -67,27 +64,41 @@ local function priority_rank(key)
 	return #priority + 1
 end
 
-local function assign_workspaces(key)
-	if assigned[key] then
+-- workspace id -> { key = monitor key, rule = HL.WorkspaceRule }
+local rules = {}
+
+local function set_rule(id, key, is_default)
+	local cur = rules[id]
+	if cur and cur.key == key then
 		return
 	end
-	assigned[key] = next_base
-	for i = 0, 4 do
-		hl.workspace_rule({
-			workspace = tostring(next_base + i),
-			default = i == 0,
+	if cur then
+		cur.rule:set_enabled(false)
+	end
+	rules[id] = {
+		key = key,
+		rule = hl.workspace_rule({
+			workspace = tostring(id),
+			default = is_default,
 			persistent = true,
 			monitor = key,
-		})
-	end
-	next_base = next_base + 5
+		}),
+	}
 end
 
-local function assign_connected()
-	local keys = {}
+-- Blocks are recomputed from scratch on every attach/detach. Keeping them
+-- sticky for the session meant a detached monitor (e.g. a meeting-room screen)
+-- kept its range, so its orphaned workspaces drifted onto the remaining
+-- monitors and pushed later monitors' ranges up, breaking the r~N binds.
+-- `removed` is skipped explicitly in case it is still listed while
+-- monitor.removed fires.
+local function reassign(removed)
+	-- The laptop panel is always reserved 1-5, even when it isn't listed.
+	local keys = { "eDP-1" }
 	for _, mon in ipairs(hl.get_monitors()) do
-		if not mon.is_mirror then
-			table.insert(keys, monitor_key(mon))
+		local key = monitor_key(mon)
+		if not mon.is_mirror and key ~= "eDP-1" and not (removed and mon.name == removed.name) then
+			table.insert(keys, key)
 		end
 	end
 	table.sort(keys, function(a, b)
@@ -97,17 +108,29 @@ local function assign_connected()
 		end
 		return a < b
 	end)
-	for _, key in ipairs(keys) do
-		assign_workspaces(key)
+
+	local last = 0
+	for idx, key in ipairs(keys) do
+		local base = (idx - 1) * 5 + 1
+		for i = 0, 4 do
+			set_rule(base + i, key, i == 0)
+		end
+		last = base + 4
+	end
+	for id, cur in pairs(rules) do
+		if id > last then
+			cur.rule:set_enabled(false)
+			rules[id] = nil
+		end
 	end
 end
 
--- The laptop panel is always present; reserving 1-5 up front keeps its range
--- stable no matter what order the monitors come up in at boot.
-assign_workspaces("eDP-1")
-
 -- Monitors may not exist yet when the config runs at boot - each one fires
--- monitor.added as it comes up. Assignment is idempotent, so scan now (covers
--- reloads) and rescan on every attach.
-assign_connected()
-hl.on("monitor.added", assign_connected)
+-- monitor.added as it comes up. Scan now (covers reloads) and on every change.
+reassign()
+hl.on("monitor.added", function()
+	reassign()
+end)
+hl.on("monitor.removed", function(mon)
+	reassign(mon)
+end)
