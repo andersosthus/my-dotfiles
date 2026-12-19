@@ -77,11 +77,10 @@ end
 -- `removed` is skipped explicitly in case it is still listed while
 -- monitor.removed fires.
 local function reassign(removed)
-	-- The laptop panel is always reserved 1-5, even when it isn't listed.
-	local keys = { "eDP-1" }
+	local keys = {}
 	for _, mon in ipairs(hl.get_monitors()) do
 		local key = monitor_key(mon)
-		if not mon.is_mirror and key ~= "eDP-1" and not (removed and mon.name == removed.name) then
+		if not mon.is_mirror and not (removed and mon.name == removed.name) then
 			table.insert(keys, key)
 		end
 	end
