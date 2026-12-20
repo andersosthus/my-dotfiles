@@ -3,6 +3,7 @@ hl.monitor({
 	mode = "5120x1440@120",
 	position = "0x0",
 	scale = 1,
+	bitdepth = 10,
 })
 
 hl.monitor({
