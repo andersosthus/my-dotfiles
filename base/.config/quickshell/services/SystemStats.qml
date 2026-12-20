@@ -6,6 +6,12 @@ import QtQuick
 // Polls /proc/stat and /proc/meminfo so widgets can bind to
 // SystemStats.cpu / SystemStats.mem (both 0.0–1.0).
 //
+// GPU stats come from amdgpu sysfs: `gpu` (busy, 0.0–1.0), `vram`
+// (used/total, 0.0–1.0) and `gpuTemp` (edge °C), for the card with the
+// most VRAM so the discrete GPU wins over an iGPU. `hasGpu` is false when
+// no amdgpu card is found. `gpuName` / `gpuVendor` are the board's
+// name and vendor from lspci (e.g. "Radeon RX 9070 XT 16GB").
+//
 // Also exposes per-core detail for the CPU popup: `cores` is a list of
 // { coreId, threads: [usage 0.0–1.0, ...], temp: °C or NaN }, and
 // `cpuTemp` is the package temperature and `avgTemp` the mean of the
@@ -15,6 +21,14 @@ Singleton {
 
     property real cpu: 0
     property real mem: 0
+
+    property bool hasGpu: false
+    property real gpu: 0
+    property real vram: 0
+    property real gpuTemp: NaN
+    property string gpuSlot: ""
+    property string gpuName: ""
+    property string gpuVendor: ""
 
     // Per logical CPU usage, indexed by CPU number.
     property var threads: []
@@ -61,6 +75,8 @@ Singleton {
             meminfo.reload();
             if (!temps.running)
                 temps.running = true;
+            if (!gpuStats.running)
+                gpuStats.running = true;
         }
     }
 
@@ -153,6 +169,70 @@ Singleton {
                 });
                 root.coreTemps = cores;
                 root.cpuTemp = pkg;
+            }
+        }
+    }
+
+    // Prints "<busy%> <vram used> <vram total> <edge millidegrees> <pci slot>" for each
+    // amdgpu card; the one with the largest VRAM total is used. Card
+    // numbering isn't stable across boots, so every card is scanned.
+    Process {
+        id: gpuStats
+        command: ["sh", "-c", `
+            for d in /sys/class/drm/card[0-9]*/device; do
+                [ -r "$d/gpu_busy_percent" ] || continue
+                t=$(cat "$d"/hwmon/hwmon*/temp1_input 2>/dev/null | head -n1)
+                echo "$(cat "$d/gpu_busy_percent") $(cat "$d/mem_info_vram_used") $(cat "$d/mem_info_vram_total") \${t:-x} $(basename "$(readlink -f "$d")")"
+            done`]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let best = null;
+                text.trim().split("\n").forEach(line => {
+                    const fields = line.split(" ");
+                    const [busy, used, total, temp] = fields.slice(0, 4).map(Number);
+                    if (isNaN(busy) || !(total > 0))
+                        return;
+                    if (!best || total > best.total)
+                        best = { busy, used, total, temp, slot: fields[4] ?? "" };
+                });
+                root.hasGpu = best !== null;
+                if (!best)
+                    return;
+                root.gpu = best.busy / 100;
+                root.vram = best.used / best.total;
+                root.gpuTemp = isNaN(best.temp) ? NaN : best.temp / 1000;
+                root.gpuSlot = best.slot;
+            }
+        }
+    }
+
+    // The board name only changes if a different card gets picked, so
+    // lspci runs once per slot. SDevice/SVendor is the board partner's name
+    // ("Radeon RX 9070 XT 16GB"); Device/Vendor, the chip family, is the
+    // fallback when the PCI database has no subsystem entry, or only a bare
+    // ID ("Device 7e12"). The command is set right before starting: a
+    // binding on gpuSlot may not have updated yet when this handler runs,
+    // and `lspci -s ""` lists every device.
+    onGpuSlotChanged: {
+        if (root.gpuSlot === "")
+            return;
+        gpuInfo.command = ["lspci", "-vmm", "-s", root.gpuSlot];
+        gpuInfo.running = true;
+    }
+
+    Process {
+        id: gpuInfo
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const info = {};
+                text.split("\n").forEach(line => {
+                    const i = line.indexOf(":\t");
+                    if (i > 0)
+                        info[line.slice(0, i)] = line.slice(i + 2).trim();
+                });
+                const named = info.SDevice && !/^Device [0-9a-f]{4}$/.test(info.SDevice);
+                root.gpuName = (named ? info.SDevice : info.Device) ?? "";
+                root.gpuVendor = (named ? info.SVendor : info.Vendor) ?? "";
             }
         }
     }

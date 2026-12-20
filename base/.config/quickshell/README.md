@@ -1,7 +1,7 @@
 # Quickshell config — bar, launcher + notifications
 
 Tokyo Night themed unified shell for Hyprland: per-monitor top bar
-(power menu, workspaces, clock + calendar, cpu/mem, network, bluetooth,
+(power menu, workspaces, clock + calendar, cpu/mem/gpu, network, bluetooth,
 volume, battery, tray, notifications), an IPC-toggled app launcher /
 command palette, and a notification daemon with toasts and a history
 panel. Replaces Wayle + dmenu + swaync.
@@ -48,7 +48,7 @@ shell.qml                      entry point: bar per monitor + launcher
 theme/Theme.qml                Tokyo Night palette + layout constants (singleton)
 services/Audio.qml             Pipewire sink/source/app-stream wrapper (singleton)
 services/Battery.qml           UPower display device wrapper (singleton)
-services/SystemStats.qml       cpu/mem usage, per-core usage + temps (singleton)
+services/SystemStats.qml       cpu/mem/gpu/vram usage, per-core usage + temps (singleton)
 services/Notifications.qml     notification server, history, toasts, DND, IPC (singleton)
 services/NetworkState.qml      NetworkManager wrapper: wired/wifi mode, wifi scan list (singleton)
 services/BluetoothState.qml    BlueZ wrapper: adapter, sorted device list (singleton)
@@ -66,8 +66,9 @@ modules/bar/SysTray.qml        StatusNotifierItem tray with menus
 modules/bar/Volume.qml         click = mixer popup, right-click = mute, scroll = volume
 modules/bar/VolumePopup.qml    mixer: master output/input + per-app streams
 modules/bar/VolumeRow.qml      mute button + slider for one PwNode
-modules/bar/SystemUsage.qml    cpu/mem labels; click cpu = per-core popup
+modules/bar/SystemUsage.qml    cpu/mem/gpu/vram labels; click cpu = per-core popup, hover gpu = card name
 modules/bar/CpuPopup.qml       per-thread usage bars + per-core temperature
+modules/bar/BarTooltip.qml     hover tooltip (title + dim subtitle), no focus grab
 modules/bar/BatteryWidget.qml  hidden on machines without a battery
 modules/bar/BarLabel.qml       fixed-width bar text (reserves room for "100%")
 modules/bar/NotificationWidget.qml  bell + count; click = center, right = DND, middle = clear
