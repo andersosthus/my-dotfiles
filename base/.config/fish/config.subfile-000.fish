@@ -1,5 +1,4 @@
 set -gx GOPATH ~/go
-set -gx GOROOT ~/.go
 
 fish_add_path -p ~/.bin ~/go/bin ~/.local/bin ~/.cargo/bin ~/.node/bin
 
