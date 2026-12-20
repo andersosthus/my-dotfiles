@@ -55,6 +55,12 @@ hl.config({
 		disable_hyprland_logo = false,
 	},
 
+	-- Auto-HDR flips the G9 into HDR mode when Brave fullscreens YouTube,
+	-- which re-syncs the monitor and washes out SDR colors.
+	render = {
+		cm_auto_hdr = 0,
+	},
+
 	input = {
 		kb_layout = "no",
 		kb_variant = "",
